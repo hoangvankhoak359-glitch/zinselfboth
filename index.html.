@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Selfbooth Frame & Print Queue</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1f2430;
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --accent: #16a34a;
+      --accent-2: #7c3aed;
+      --border: #2c3342;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 12px 16px; background: rgba(23,26,33,.92); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .session-badge {
+      display: flex; gap: 8px; align-items: center;
+      background: var(--panel-2); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .session-badge input {
+      width: 130px; background: transparent; border: none; color: var(--text); font-weight: 700; outline: none;
+    }
+    .steps { display: flex; gap: 6px; flex-wrap: wrap; }
+    .step-btn {
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--muted); cursor: pointer; font-weight: 600;
+    }
+    .step-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .muted { color: var(--muted); font-size: 13px; }
+    button {
+      padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--panel-2); color: var(--text); cursor: pointer; font-weight: 600;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.purple { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+    button.danger { background: transparent; border-color: var(--danger); color: #fca5a5; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+
+    .album-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 12px;
+    }
+    .photo-tile {
+      position: relative; border-radius: 10px; overflow: hidden; border: 2px solid transparent;
+      background: #0b0d11; aspect-ratio: 3 / 4;
+    }
+    .photo-tile.selected { border-color: var(--accent-2); }
+    .photo-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo-actions {
+position: absolute; inset: auto 0 0 0; display: flex; gap: 4px; padding: 6px;
+      background: linear-gradient(transparent, rgba(0,0,0,.78));
+    }
+    .photo-actions button { padding: 4px 6px; font-size: 11px; flex: 1; }
+
+    .editor-layout { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+    @media (max-width: 900px) { .editor-layout { grid-template-columns: 1fr; } }
+
+    .canvas-wrap {
+      display: flex; justify-content: center; align-items: center;
+      background: #0b0d11; border: 1px dashed var(--border); border-radius: 12px; padding: 14px; min-height: 420px;
+    }
+    canvas { max-width: 100%; height: auto; border-radius: 8px; box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+
+    .slot-list { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+    .slot-chip { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; }
+    .slot-chip.active { border-color: var(--accent-2); background: rgba(124,58,237,.22); }
+
+    .filter-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+    .filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .control-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+
+    .upload-box {
+      border: 1px dashed var(--border); border-radius: 12px; padding: 12px; text-align: center;
+      background: rgba(255,255,255,.02);
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="session-badge">
+      <span>Mã phiên:</span>
+      <input id="sessionCode" value="QO-2026-01" />
+    </div>
+    <div class="steps">
+      <button class="step-btn active" data-step="1">1. Album ảnh</button>
+      <button class="step-btn" data-step="2">2. Chọn khung</button>
+      <button class="step-btn" data-step="3">3. Chỉnh & In</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- BƯỚC 1 -->
+    <section id="step1" class="card">
+      <div class="row">
+        <div>
+          <h3 style="margin:0">Album chụp</h3>
+          <div class="muted" id="albumStats">0 ảnh • Bấm ♥ để ưu tiên lên đầu</div>
+        </div>
+        <div class="row">
+          <label class="upload-box" style="padding:6px 12px; cursor:pointer;">
+            + Upload ảnh (tối đa 50)
+            <input id="uploadInput" type="file" accept="image/*" multiple hidden />
+          </label>
+          <button class="primary" id="toStep2Btn">Tiếp: Chọn khung →</button>
+        </div>
+      </div>
+      <div id="albumGrid" class="album-grid"></div>
+    </section>
+
+    <!-- BƯỚC 2 -->
+    <section id="step2" class="card hidden">
+      <div class="row">
+        <div>
+          <h3 style="margin:0">Chọn frame</h3>
+          <div class="muted">Có thể đổi sang mẫu Noel / Giáng sinh riêng của studio</div>
+        </div>
+        <div class="row">
+          <button id="backToStep1Btn">← Quay lại Album</button>
+<button class="primary" id="toStep3Btn">Ghép Frame →</button>
+        </div>
+      </div>
+      <div class="control-row" id="frameChoices" style="margin-top:12px;"></div>
+    </section>
+
+    <!-- BƯỚC 3 -->
+    <section id="step3" class="card hidden">
+      <div class="editor-layout">
+        <div class="canvas-wrap">
+          <canvas id="previewCanvas" width="900" height="1350"></canvas>
+        </div>
+        <div>
+          <div class="row">
+            <button id="backToStep2Btn">← Chọn lại khung</button>
+            <span class="muted" id="quotaText">Lượt in miễn phí còn: 1</span>
+          </div>
+
+          <div class="muted" style="margin-top:12px;">Chọn ô đang chỉnh:</div>
+          <div id="slotList" class="slot-list"></div>
+
+          <div class="control-row">
+            <button id="rotateBtn">↻ Xoay 90°</button>
+            <button id="fitCoverBtn">Vừa khung</button>
+            <button id="fitContainBtn">Toàn cảnh</button>
+            <button id="centerBtn">Center</button>
+          </div>
+
+          <div class="muted">Filter màu:</div>
+          <div id="filterGrid" class="filter-grid"></div>
+
+          <div class="muted" style="margin-top:10px;">Đổi ảnh cho ô này:</div>
+          <div id="slotPickerGrid" class="album-grid" style="grid-template-columns: repeat(3, 1fr); max-height: 220px; overflow:auto;"></div>
+
+          <div class="control-row" style="margin-top:14px;">
+            <button class="purple" id="downloadOnlyBtn">Tải ảnh frame</button>
+            <button class="primary" id="sendPrintBtn">Gửi lệnh in ảnh</button>
+          </div>
+          <div id="printStatus" class="muted" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const MAX_PHOTOS = 50;
+    let freePrintsLeft = 1;
+
+    const FRAMES = {
+      noel4: {
+        name: 'Noel 4-Cut (Đỏ)',
+        w: 900, h: 1350, bg: '#5a1018', border: '#f5d0d5',
+        slots: [
+          { x: 60, y: 70,  w: 370, h: 540 },
+          { x: 470, y: 70, w: 370, h: 540 },
+          { x: 60, y: 650, w: 370, h: 540 },
+          { x: 470, y: 650, w: 370, h: 540 },
+        ],
+        footer: 'QUỐC OAI SELFBOOTH • CHRISTMAS'
+      },
+      strip3: {
+        name: 'Strip 3 Ô Dọc',
+        w: 720, h: 1440, bg: '#14161b', border: '#e5e7eb',
+        slots: [
+          { x: 50, y: 60,  w: 620, h: 390 },
+          { x: 50, y: 490, w: 620, h: 390 },
+          { x: 50, y: 920, w: 620, h: 390 },
+        ],
+        footer: 'SELFBOOTH STUDIO'
+      }
+    };
+
+    const FILTERS = [
+      { id: 'none', name: 'Không Filter', css: 'none' },
+      { id: 'natural', name: 'Tự Nhiên', css: 'brightness(1.04) contrast(1.03) saturate(1.06)' },
+      { id: 'korea', name: 'Hàn Quốc', css: 'brightness(1.08) contrast(0.95) saturate(0.88)' },
+      { id: 'classic', name: 'Cổ Điển', css: 'sepia(0.28) contrast(1.06)' },
+{ id: 'bw', name: 'Đen Trắng', css: 'grayscale(1) contrast(1.12)' },
+      { id: 'warm', name: 'Ấm Áp', css: 'sepia(0.18) saturate(1.22) brightness(1.03)' },
+    ];
+
+    const state = {
+      photos: [], // { id, src, img, fav }
+      frameKey: 'noel4',
+      filterId: 'natural',
+      activeSlot: 0,
+      slots: [] // { photoId, rot, mode, ox, oy }
+    };
+
+    const $ = (s) => document.querySelector(s);
+    const canvas = $('#previewCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function setStep(n) {
+      [1, 2, 3].forEach(i => {
+        $(`#step${i}`).classList.toggle('hidden', i !== n);
+        document.querySelector(`.step-btn[data-step="${i}"]`).classList.toggle('active', i === n);
+      });
+      if (n === 3) {
+        ensureSlots();
+        renderSlotUI();
+        renderSlotPicker();
+        drawFrame();
+      }
+    }
+
+    document.querySelectorAll('.step-btn').forEach(b => b.addEventListener('click', () => setStep(+b.dataset.step)));
+    $('#toStep2Btn').onclick = () => setStep(2);
+    $('#backToStep1Btn').onclick = () => setStep(1);
+    $('#toStep3Btn').onclick = () => setStep(3);
+    $('#backToStep2Btn').onclick = () => setStep(2);
+
+    function sortedPhotos() {
+      return [...state.photos].sort((a, b) =>
